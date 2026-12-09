@@ -7,6 +7,7 @@ import { getDubbedPlayerSource } from "@/lib/playerProviders";
 import { saveRemoteContinueWatching } from "@/lib/userMedia";
 import { MovieDetails, Season, getMovieDetails, getTVDetails, getTVSeason } from "@/lib/tmdb";
 import PlayerWatermark from "@/components/PlayerWatermark";
+import PlayerTroubleshootButton from "@/components/PlayerTroubleshootButton";
 import { setPageTitle } from "@/lib/pageTitle";
 
 const SAVE_INTERVAL_MS = 15000;
@@ -167,6 +168,7 @@ const Watch = () => {
             allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen
             className="block h-full w-full border-0 bg-black" onLoad={() => setPlayerLoaded(true)} />
           <PlayerWatermark />
+          <PlayerTroubleshootButton onReload={() => { setPlayerLoaded(false); setReloadIndex((value) => value + 1); }} />
           </>
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center text-white">
