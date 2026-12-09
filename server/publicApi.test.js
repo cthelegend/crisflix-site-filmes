@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { publicApi, upstreamRequest } from "./publicApi.js";
+import { publicApi, resetPublicRateLimits, upstreamRequest } from "./publicApi.js";
 import eventsHandler from "../api/futebol/events.js";
 import channelsHandler from "../api/futebol/channels.js";
 import epgHandler from "../api/futebol/epg_all.js";
@@ -84,6 +84,19 @@ describe("Public API boundary", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('{"results":[]}', { headers: { "Content-Type": "application/json" } })));
     const res = response(); await publicApi({ method: "GET", url: "/api/tmdb?path=/search/multi&query=test" }, res, "tmdb", "token");
     expect(res.headers["Cache-Control"]).toBe("no-store");
+  });
+  it("enforces per-IP rate limiting with 429 and Retry-After", async () => {
+    resetPublicRateLimits();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response('{"results":[]}', { headers: { "Content-Type": "application/json" } }))));
+    const req = { method: "GET", url: "/api/tmdb?path=/movie/popular", headers: { "x-vercel-forwarded-for": "198.51.100.10" } };
+    expect((await (async () => { const r = response(); await publicApi(req, r, "tmdb", "token", { rateLimit: 2 }); return r; })()).statusCode).toBe(200);
+    expect((await (async () => { const r = response(); await publicApi(req, r, "tmdb", "token", { rateLimit: 2 }); return r; })()).statusCode).toBe(200);
+    const blocked = response();
+    await publicApi(req, blocked, "tmdb", "token", { rateLimit: 2 });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers["Retry-After"]).toBe("60");
+    expect(blocked.headers["Cache-Control"]).toBe("no-store");
+    resetPublicRateLimits();
   });
 });
 describe("Production policy", () => {

@@ -32,7 +32,7 @@ describe("Per-profile media API", () => {
   });
   it("refreshes continue-watching only after the remote write has completed", async () => {
     const dispatch = vi.fn(); vi.stubGlobal("window", { dispatchEvent: dispatch });
-    let complete: (value: unknown) => void;
+    let complete: (value: unknown) => void = () => undefined;
     query.single.mockReturnValue(new Promise((resolve) => { complete = resolve; }));
     const saving = saveRemoteContinueWatching(scope, { id: 550, type: "movie", title: "Film", poster_path: null, backdrop_path: null, vote_average: 8, updatedAt: 1000, progressSeconds: 30 });
     expect(dispatch).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@
 Plataforma de streaming com identidade visual vermelha inspirada em cartazes e símbolos comunistas, desenvolvida para exibição de filmes, séries e conteúdos em uma interface moderna, rápida e responsiva.
 
 🔗 **Acesse o projeto:**
-👉 [Acessar](https://crissflix.vercel.app/)
+👉 [Acessar](https://foiceefilme.vercel.app/)
 
 ---
 

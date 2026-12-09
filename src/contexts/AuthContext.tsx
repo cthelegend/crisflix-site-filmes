@@ -20,16 +20,20 @@ interface AuthContextValue {
   activeProfile: UserProfile | null;
   profilesError: string | null;
   loading: boolean;
+  recoveryMode: boolean;
   configured: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string, acceptedTerms: boolean) => Promise<void>;
   signOut: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   selectProfile: (profile: UserProfile) => void;
   clearActiveProfile: () => void;
   createProfile: (payload: { displayName: string; avatarUrl: string | null }) => Promise<UserProfile>;
   uploadAvatar: (file: File, profileId: string) => Promise<string>;
   updateProfile: (profileId: string, payload: { displayName: string; avatarUrl: string | null }) => Promise<UserProfile>;
+  deleteProfile: (profileId: string) => Promise<void>;
 }
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const selectionKey = (userId: string) => `foice-filme:active-profile:${userId}`;
@@ -40,15 +44,16 @@ function sanitizeProfile(profile: UserProfile): UserProfile {
   return { ...profile, avatar_url: safeAvatarUrl(profile.avatar_url, import.meta.env.VITE_SUPABASE_URL, profile.user_id) };
 }
 async function loadProfiles(currentUser: User): Promise<UserProfile[]> {
-  if (!supabase) return [];
-  const query = () => supabase.from("viewing_profiles").select("id,user_id,slot,display_name,avatar_url")
+  const client = supabase;
+  if (!client) return [];
+  const query = () => client.from("viewing_profiles").select("id,user_id,slot,display_name,avatar_url")
     .eq("user_id", currentUser.id).order("slot").limit(3).returns<UserProfile[]>();
   let result = await query();
   if (result.error) throw result.error;
   if (!result.data?.length) {
     const raw = currentUser.user_metadata?.display_name;
     const name = (typeof raw === "string" && raw.trim() ? raw.trim() : currentUser.email?.split("@")[0] || "Meu perfil").slice(0, 80);
-    const { error } = await supabase.from("viewing_profiles").upsert({
+    const { error } = await client.from("viewing_profiles").upsert({
       id: currentUser.id, user_id: currentUser.id, slot: 1, display_name: name, avatar_url: null,
     }, { onConflict: "user_id,slot", ignoreDuplicates: true });
     if (error) throw error;
@@ -64,6 +69,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [activeProfile, setActiveProfile] = useState<UserProfile | null>(null);
   const [profilesError, setProfilesError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const sessionUserId = useRef<string | null>(null);
   const profileVersion = useRef(0);
   const selectedId = useRef<string | null>(null);
@@ -130,8 +136,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       });
     };
     let authEventSeen = false;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      authEventSeen = true; applySession(nextSession);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      authEventSeen = true;
+      if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
+      else if (event === "SIGNED_OUT") setRecoveryMode(false);
+      applySession(nextSession);
     });
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!authEventSeen) applySession(error ? null : data.session);
@@ -140,7 +149,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({
-    user, session, profiles, profile: activeProfile, activeProfile, profilesError, loading, configured: isSupabaseConfigured,
+    user, session, profiles, profile: activeProfile, activeProfile, profilesError, loading, recoveryMode, configured: isSupabaseConfigured,
     refreshProfile,
     selectProfile: (next) => {
       const own = profiles.find((item) => item.id === next.id && item.user_id === user?.id);
@@ -172,8 +181,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       ++profileVersion.current;
       ownedProfiles.current = [];
       setSession(null); setUser(null); setProfiles([]); setProfilesError(null); activate(null);
-      sessionUserId.current = null; setLoading(false);
+      sessionUserId.current = null; setLoading(false); setRecoveryMode(false);
       try { if (accountId) localStorage.removeItem(selectionKey(accountId)); } catch { /* storage disabled */ }
+    },
+    resetPassword: async (email) => {
+      if (!supabase) throw new Error("Supabase não configurado.");
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth`,
+      });
+      if (error) throw error;
+    },
+    updatePassword: async (newPassword) => {
+      if (!supabase) throw new Error("Supabase não configurado.");
+      if (newPassword.length < 12 || newPassword.length > 128) throw new Error("Use uma senha entre 12 e 128 caracteres.");
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setRecoveryMode(false);
     },
     createProfile: async ({ displayName, avatarUrl }) => {
       if (!supabase || !user) throw new Error("Sessão indisponível.");
@@ -219,7 +242,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (selectedId.current === profileId) activate(next);
       return next;
     },
-  }), [user, session, profiles, activeProfile, profilesError, loading]);
+    deleteProfile: async (profileId) => {
+      if (!supabase || !user) throw new Error("Sessão indisponível.");
+      const target = ownedProfiles.current.find((item) => item.id === profileId && item.user_id === user.id);
+      if (!target) throw new Error("Perfil indisponível.");
+      if (target.slot === 1) throw new Error("O perfil principal não pode ser excluído.");
+      const { error } = await supabase.rpc("delete_viewing_profile", {
+        p_profile_id: profileId,
+        p_expected_user_id: user.id,
+      });
+      if (error) throw error;
+      if (sessionUserId.current !== user.id) throw new Error("Sessão alterada. Tente novamente.");
+      ++profileVersion.current;
+      ownedProfiles.current = ownedProfiles.current.filter((item) => item.id !== profileId);
+      setProfiles(ownedProfiles.current);
+      if (selectedId.current === profileId) {
+        activate(ownedProfiles.current.length === 1 ? ownedProfiles.current[0] : null);
+      }
+    },
+  }), [user, session, profiles, activeProfile, profilesError, loading, recoveryMode]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 export function useAuth() {

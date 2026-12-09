@@ -19,6 +19,7 @@ somente no `.env.local` ignorado pelo Git. Para trocar a senha, execute
 2. Em **Vercel → Project → Settings → Environment Variables**, adicione:
    - `ADMIN_PASSWORD_HASH`: copie o valor inteiro da linha de mesmo nome em
      `.env.local`, incluindo `scrypt:...`, sem aspas. Não use a senha em texto puro.
+   - `ADMIN_RATE_LIMIT_SECRET` *(opcional, recomendado)*: segredo dedicado para derivar a chave de limite de tentativas por IP.
    - `SUPABASE_URL`: a URL do projeto Supabase.
    - `SUPABASE_SERVICE_ROLE_KEY`: a chave secreta (`sb_secret_...`) ou a antiga
      `service_role`, disponível nas configurações de API do Supabase.

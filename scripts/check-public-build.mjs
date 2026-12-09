@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
 // A build must not publish privileged Supabase keys or server credentials.
-const privateNames = ["TMDB_READ_ACCESS_TOKEN", "ADMIN_PASSWORD_HASH", "SUPABASE_SERVICE_ROLE_KEY"];
+const privateNames = ["TMDB_READ_ACCESS_TOKEN", "ADMIN_PASSWORD_HASH", "ADMIN_RATE_LIMIT_SECRET", "SUPABASE_SERVICE_ROLE_KEY"];
 const secrets = privateNames.map(name => process.env[name]);
 try {
   const local = await readFile(".env.local", "utf8");

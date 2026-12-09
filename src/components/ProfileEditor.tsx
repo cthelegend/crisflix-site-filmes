@@ -1,19 +1,20 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
-import { Camera, Check, UserCircle2 } from "lucide-react";
+import { Camera, Check, Trash2, UserCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, UserProfile } from "@/contexts/AuthContext";
 import { AVATAR_MAX_BYTES, AVATAR_MIME_TYPES, AVATAR_PRESETS, prepareAvatar } from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-interface Props { profile?: UserProfile; onSaved: (profile: UserProfile) => void; onCancel?: () => void }
-export default function ProfileEditor({ profile, onSaved, onCancel }: Props) {
-  const { createProfile, updateProfile, uploadAvatar } = useAuth();
+interface Props { profile?: UserProfile; onSaved: (profile: UserProfile) => void; onDeleted?: () => void; onCancel?: () => void }
+export default function ProfileEditor({ profile, onSaved, onDeleted, onCancel }: Props) {
+  const { createProfile, deleteProfile, updateProfile, uploadAvatar } = useAuth();
   const [name, setName] = useState(profile?.display_name || "");
   const [avatar, setAvatar] = useState(profile?.avatar_url || AVATAR_PRESETS[0]);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [createdProfile, setCreatedProfile] = useState<UserProfile | null>(null);
@@ -83,9 +84,41 @@ export default function ProfileEditor({ profile, onSaved, onCancel }: Props) {
       </div>
     </fieldset>
     {error && <p role="alert" className="text-sm leading-6 text-red-300">{error}</p>}
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <Button type="submit" disabled={saving || preparingPhoto || !name.trim()} className="h-11 rounded-full bg-white px-6 text-black hover:bg-white/85">{saving ? "Salvando..." : profile || createdProfile ? "Salvar alterações" : "Criar perfil"}</Button>
       {onCancel && <Button type="button" disabled={saving} onClick={onCancel} className="h-11 rounded-full border border-white/15 bg-transparent px-5 text-white hover:bg-white/10">Cancelar</Button>}
+      {profile && profile.slot > 1 && !confirmDelete && (
+        <Button type="button" disabled={saving} onClick={() => setConfirmDelete(true)} className="ml-auto h-11 gap-2 rounded-full border border-red-500/30 bg-transparent px-4 text-xs text-red-300 hover:bg-red-500/10">
+          <Trash2 size={14} />Excluir perfil
+        </Button>
+      )}
     </div>
+    {profile && profile.slot > 1 && confirmDelete && (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-200">
+        <p className="leading-5">Excluir este perfil apaga também a lista e o histórico dele.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true); setError(null);
+              try {
+                await deleteProfile(profile.id);
+                toast.success("Perfil excluído.");
+                onDeleted?.();
+              } catch {
+                setError("Não foi possível excluir o perfil. Verifique se a migração do banco foi aplicada.");
+              } finally { setSaving(false); setConfirmDelete(false); }
+            }}
+            className="h-10 rounded-full bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-700"
+          >
+            Confirmar exclusão
+          </Button>
+          <Button type="button" disabled={saving} onClick={() => setConfirmDelete(false)} className="h-10 rounded-full border border-white/15 bg-transparent px-4 text-xs text-white hover:bg-white/10">
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    )}
   </form>;
 }

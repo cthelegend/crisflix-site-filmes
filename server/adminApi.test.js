@@ -77,6 +77,23 @@ describe("Admin security and publishing", () => {
     expect((await f.request("PUT", { action: "save", content: {}, revision: 0 }, headers)).statusCode).toBe(400);
     expect(f.store.mutate).not.toHaveBeenCalled();
   });
+  it("sets hardening headers and rejects missing host header on writes", async () => {
+    const f = fixture();
+    const res = await f.request("POST", { action: "login", password }, { host: undefined });
+    expect(res.statusCode).toBe(403);
+    expect(res.headers["X-Frame-Options"]).toBe("DENY");
+    expect(res.headers["Referrer-Policy"]).toBe("no-referrer");
+  });
+  it("supports dedicated ADMIN_RATE_LIMIT_SECRET for login throttling", async () => {
+    const attempt = vi.fn(async () => true);
+    const store = { attempt, newSession: vi.fn(async () => "c".repeat(64)) };
+    const api = createAdminApi({ ADMIN_PASSWORD_HASH: encoded, ADMIN_RATE_LIMIT_SECRET: "dedicated-rate-secret" }, false, store);
+    const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.body = JSON.parse(v); } };
+    await api({ method: "POST", headers: { host: "site.test", origin: "https://site.test", "content-type": "application/json" }, body: { action: "login", password }, socket: { remoteAddress: "127.0.0.1" } }, res);
+    expect(res.statusCode).toBe(200);
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(attempt.mock.calls[0][0]).toMatch(/^[a-f0-9]{64}$/);
+  });
 });
 describe("Editorial content boundary", () => {
   it("round trips defaults and strips unknown fields", () => expect(validateSiteContent({ ...defaultSiteContent, secret: "never" })).toEqual(defaultSiteContent));

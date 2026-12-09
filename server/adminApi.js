@@ -25,12 +25,14 @@ export function createAdminApi(env = process.env, local = false, injectedStore) 
         return send(200, { content: validateSiteContent(state.published), revision: state.revision });
       }
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("X-Frame-Options", "DENY");
+      res.setHeader("Referrer-Policy", "no-referrer");
       if (!["GET", "POST", "PUT"].includes(req.method)) return send(405, { error: "Método não permitido." });
       if (req.headers["sec-fetch-site"] === "cross-site") return send(403, { error: "Origem não permitida." });
       const host = req.headers.host;
       if (req.method !== "GET") {
         const origin = req.headers.origin;
-        if (!origin || origin !== `${local ? "http" : "https"}://${host}` || !req.headers["content-type"]?.startsWith("application/json")) return send(403, { error: "Origem ou formato não permitido." });
+        if (!host || !origin || origin !== `${local ? "http" : "https"}://${host}` || !req.headers["content-type"]?.startsWith("application/json")) return send(403, { error: "Origem ou formato não permitido." });
       }
       if (!/^scrypt:[a-f0-9]{32}:[a-f0-9]{128}$/.test(env.ADMIN_PASSWORD_HASH || "")) return send(503, { error: "Configure ADMIN_PASSWORD_HASH no servidor para habilitar o painel." });
       let body = {};
@@ -51,7 +53,8 @@ export function createAdminApi(env = process.env, local = false, injectedStore) 
       const cookieHeader = (token, maxAge) => `ff_admin=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${local ? "" : "; Secure"}`;
       if (req.method === "POST" && body.action === "login") {
         const ip = local ? req.socket?.remoteAddress || "local" : req.headers["x-vercel-forwarded-for"]?.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
-        const bucket = createHmac("sha256", env.ADMIN_PASSWORD_HASH).update(ip).digest("hex");
+        const rateSecret = env.ADMIN_RATE_LIMIT_SECRET || env.ADMIN_PASSWORD_HASH;
+        const bucket = createHmac("sha256", rateSecret).update(ip).digest("hex");
         if (!await getStore().attempt(bucket)) { res.setHeader("Retry-After", "900"); return send(429, { error: "Muitas tentativas. Tente novamente em 15 minutos." }); }
         if (!await verifyAdminPassword(body.password, env.ADMIN_PASSWORD_HASH)) return send(401, { error: "Senha incorreta." });
         res.setHeader("Set-Cookie", cookieHeader(await getStore().newSession(), 8 * 3600));

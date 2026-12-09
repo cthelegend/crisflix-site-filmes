@@ -15,12 +15,12 @@ export const DEFAULT_PREFERENCES: SitePreferences = {
 export function normalizePreferences(input: unknown): SitePreferences {
   const value = input && typeof input === "object" ? input as Partial<SitePreferences> : {};
   return {
-    motion: ["system", "full", "reduced"].includes(value.motion) ? value.motion : "system",
+    motion: value.motion === "full" || value.motion === "reduced" ? value.motion : "system",
     rotateHighlights: typeof value.rotateHighlights === "boolean" ? value.rotateHighlights : true,
     cardSize: value.cardSize === "comfortable" ? "comfortable" : "compact",
     textSize: value.textSize === "large" ? "large" : "standard",
     saveData: value.saveData === true,
-    startPage: ["home", "my-list", "library"].includes(value.startPage) ? value.startPage : "home",
+    startPage: value.startPage === "my-list" || value.startPage === "library" ? value.startPage : "home",
   };
 }
 function readStoredPreferences(): SitePreferences {

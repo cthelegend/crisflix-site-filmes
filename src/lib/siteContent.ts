@@ -23,7 +23,10 @@ export async function resolveMedia(refs: MediaReference[]): Promise<Movie[]> {
     const key = `${ref.type}-${ref.tmdbId}`, cached = mediaCache.get(key);
     if (cached && cached.expires > Date.now()) return cached.promise;
     const promise = getEditorialMedia(ref.type, ref.tmdbId).then(m => ({ ...m, media_type: ref.type })).catch(error => { mediaCache.delete(key); throw error; });
-    if (mediaCache.size > 300) mediaCache.delete(mediaCache.keys().next().value);
+    if (mediaCache.size > 300) {
+      const oldestKey = mediaCache.keys().next().value;
+      if (oldestKey !== undefined) mediaCache.delete(oldestKey);
+    }
     mediaCache.set(key, { promise, expires: Date.now() + 600000 });
     return promise;
   }));

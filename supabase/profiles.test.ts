@@ -32,6 +32,9 @@ beforeAll(async () => {
   const migration = source("migrations/20261115_multiple_profiles.sql");
   await db.exec(migration);
   await db.exec(migration);
+  const deleteMigration = source("migrations/20261208_delete_viewing_profile.sql");
+  await db.exec(deleteMigration);
+  await db.exec(deleteMigration);
   await db.query("insert into auth.users values ($1,'other@example.test','{}')", [other]);
   await asAccount();
   second = (await db.query<{ id: string }>("select id from public.create_viewing_profile('Segundo','/avatars/preset-2.svg')")).rows[0].id;
@@ -108,5 +111,16 @@ describe("Multiple profiles: actual PostgreSQL constraints and RLS", () => {
     await db.exec(`begin;\n${stripTransaction(source("migrations/20261114_security_hardening.sql"))}\n${stripTransaction(source("migrations/20261115_multiple_profiles.sql"))}\ncommit;`);
     expect((await db.query("select * from public.user_media_state")).rows).toHaveLength(2);
     expect((await db.query<{ display_name: string }>("select display_name from public.viewing_profiles where id=$1", [second])).rows[0].display_name).toBe("Personalizado");
+  });
+  it("allows deleting only owned secondary profiles via RPC while keeping primary profile protected", async () => {
+    await db.exec("reset role; set role anon");
+    await expect(db.query("select public.delete_viewing_profile($1)", [third])).rejects.toThrow("permission denied");
+    await asAccount();
+    await expect(db.query("select public.delete_viewing_profile($1)", [account])).rejects.toThrow("principal");
+    await expect(db.query("select public.delete_viewing_profile($1,$2)", [third, other])).rejects.toThrow("Sessão alterada");
+    await db.query("select public.delete_viewing_profile($1,$2)", [third, account]);
+    expect((await db.query("select * from public.viewing_profiles where user_id=$1", [account])).rows).toHaveLength(2);
+    await db.exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub','${other}',false)`);
+    await expect(db.query("select public.delete_viewing_profile($1)", [second])).rejects.toThrow("não encontrado");
   });
 });

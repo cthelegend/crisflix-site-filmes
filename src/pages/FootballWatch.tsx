@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useFootballGames } from "@/hooks/use-football-games";
+import { setPageTitle } from "@/lib/pageTitle";
+import { useEffect } from "react";
 
 export default function FootballWatch() {
   const { slug } = useParams<{ slug: string }>();
@@ -11,6 +13,9 @@ export default function FootballWatch() {
   const [selectedSource, setSelectedSource] = useState("");
   const game = games?.find((item) => item.slug === slug);
   const player = game?.players.find((item) => `${game.slug}:${item.id}` === selectedSource) || game?.players[0];
+  useEffect(() => {
+    setPageTitle(game?.title ? `${game.title} — Futebol ao vivo` : "Futebol ao vivo");
+  }, [game?.title]);
 
   return (
     <main className="flex h-[100dvh] flex-col overflow-hidden bg-black">

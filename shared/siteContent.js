@@ -25,6 +25,7 @@ export function validateSiteContent(value) {
   };
   const link = (v) => {
     if (v === "") return "";
+    // eslint-disable-next-line no-control-regex
     if (typeof v !== "string" || v.length > 1000 || /[\\\s\u0000-\u001f]/.test(v)) fail("Link inválido.");
     if (/^\/(?!\/)/.test(v)) return v;
     try { const url = new URL(v); if (url.protocol === "https:" && !url.username && !url.password) return url.href; } catch { /* reject */ }

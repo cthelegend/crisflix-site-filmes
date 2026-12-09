@@ -21,8 +21,8 @@ it("acceptance saves the functional choices and history made during the visit", 
   prefs.updateSitePreferences({ textSize: "large" }); history.saveContinueWatching(progress);
   cookies.chooseCookieConsent(true);
   expect(cookies.canStoreFunctionalData()).toBe(true);
-  expect(JSON.parse(storage.get(prefs.PREFERENCES_KEY)).textSize).toBe("large");
-  expect(JSON.parse(storage.get("foice-filme:guest-progress:v2"))).toHaveLength(1);
+  expect(JSON.parse(storage.get(prefs.PREFERENCES_KEY) ?? "null").textSize).toBe("large");
+  expect(JSON.parse(storage.get("foice-filme:guest-progress:v2") ?? "[]")).toHaveLength(1);
 });
 it("revocation deletes optional records without deleting the login or selected profile", async () => {
   const cookies = await import("./cookieConsent"); cookies.chooseCookieConsent(true);

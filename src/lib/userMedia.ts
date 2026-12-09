@@ -1,5 +1,6 @@
 import { ContinueWatchingEntry } from "@/lib/continueWatching";
 import { supabase } from "@/lib/supabase";
+import type { Movie } from "@/lib/tmdb";
 
 type MediaType = "movie" | "tv";
 export interface MediaScope { userId: string; profileId: string }
@@ -174,4 +175,21 @@ export async function fetchWatchlist(scope: MediaScope) {
 
   if (error) throw error;
   return data || [];
+}
+
+/** Converts a persisted user_media_state record into a catalog Movie card item. */
+export function mapUserMediaToMovie(item: UserMediaState): Movie {
+  return {
+    id: item.media_id,
+    title: item.media_type === "movie" ? item.title : undefined,
+    name: item.media_type === "tv" ? item.title : undefined,
+    poster_path: item.poster_path,
+    backdrop_path: item.backdrop_path,
+    overview: "",
+    vote_average: item.vote_average,
+    release_date: item.release_date || undefined,
+    first_air_date: item.first_air_date || undefined,
+    genre_ids: [],
+    media_type: item.media_type,
+  };
 }

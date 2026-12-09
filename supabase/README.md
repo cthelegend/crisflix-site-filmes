@@ -1,8 +1,9 @@
 # Segurança do banco
 
 Para uma instalação nova, execute `schema.sql` e depois
-`migrations/20261114_security_hardening.sql` e
-`migrations/20261115_multiple_profiles.sql`, nessa ordem, no SQL Editor do Supabase.
+`migrations/20261114_security_hardening.sql`,
+`migrations/20261115_multiple_profiles.sql` e
+`migrations/20261208_delete_viewing_profile.sql`, nessa ordem, no SQL Editor do Supabase.
 Para uma instalação existente, execute as migrações, primeiro em staging.
 Elas são idempotentes e não apagam contas, históricos nem objetos antigos.
 
@@ -47,9 +48,10 @@ cliente sempre filtram conta e perfil; um mesmo filme pode ter estados diferente
 em cada perfil. Os novos perfis começam sem lista nem histórico.
 
 A criação usa `create_viewing_profile`, uma função com privilégios do chamador,
-RLS e checagem da identidade esperada da sessão. Cada conta continua sendo a
-fronteira de autenticação: os perfis não têm senhas ou PINs separados.
-O cliente oferece criação e edição; exclusão de perfis não está habilitada.
+RLS e checagem da identidade esperada da sessão. A exclusão de perfis secundários
+(slots 2 e 3) usa `delete_viewing_profile` (adicionada em `20261208_delete_viewing_profile.sql`),
+mantendo o perfil principal protegido e `DELETE` direto bloqueado. Cada conta continua
+sendo a fronteira de autenticação: os perfis não têm senhas ou PINs separados.
 
 Publique o cliente junto das migrações e recarregue abas antigas. O cliente antigo
 não conhece a nova chave de mídia. Não execute novamente apenas a migração de

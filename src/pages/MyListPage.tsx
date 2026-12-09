@@ -1,27 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Navigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Bookmark } from "lucide-react";
 import SiteFooter from "@/components/SiteFooter";
 import MovieCard from "@/components/MovieCard";
 import { useAuth } from "@/contexts/AuthContext";
-import { fetchWatchlist, UserMediaState } from "@/lib/userMedia";
+import { fetchWatchlist, mapUserMediaToMovie } from "@/lib/userMedia";
 import { Movie } from "@/lib/tmdb";
-
-function toMovieItem(item: UserMediaState): Movie {
-  return {
-    id: item.media_id,
-    title: item.media_type === "movie" ? item.title : undefined,
-    name: item.media_type === "tv" ? item.title : undefined,
-    poster_path: item.poster_path,
-    backdrop_path: item.backdrop_path,
-    overview: "",
-    vote_average: item.vote_average,
-    release_date: item.release_date || undefined,
-    first_air_date: item.first_air_date || undefined,
-    genre_ids: [],
-    media_type: item.media_type,
-  };
-}
 
 const GridSection = ({ title, icon, items, emptyText }: { title: string; icon: React.ReactNode; items: Movie[]; emptyText: string }) => (
   <section>
@@ -44,18 +29,14 @@ const GridSection = ({ title, icon, items, emptyText }: { title: string; icon: R
 
 const MyListPage = () => {
   const { configured, loading, user, activeProfile } = useAuth();
-  const [watchlist, setWatchlist] = useState<UserMediaState[]>([]);
+  const { data: watchlist = [], isError, isPending } = useQuery({
+    queryKey: ["watchlist", user?.id, activeProfile?.id],
+    queryFn: () => fetchWatchlist({ userId: user!.id, profileId: activeProfile!.id }),
+    enabled: Boolean(user && activeProfile && configured),
+    staleTime: 60_000,
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setWatchlist([]);
-    if (user && activeProfile && configured) void fetchWatchlist({ userId: user.id, profileId: activeProfile.id })
-      .then((items) => { if (!cancelled) setWatchlist(items); })
-      .catch(() => { if (!cancelled) setWatchlist([]); });
-    return () => { cancelled = true; };
-  }, [configured, user?.id, activeProfile?.id]);
-
-  const watchlistItems = useMemo(() => watchlist.map(toMovieItem), [watchlist]);
+  const watchlistItems = useMemo(() => watchlist.map(mapUserMediaToMovie), [watchlist]);
 
   if (!loading && !user) {
     return <Navigate to="/auth" replace />;
@@ -78,7 +59,13 @@ const MyListPage = () => {
             title="Minha lista"
             icon={<Bookmark size={18} className="text-primary" />}
             items={watchlistItems}
-            emptyText="Você ainda não adicionou títulos à sua lista."
+            emptyText={
+              isError
+                ? "Não foi possível carregar sua lista agora. Tente novamente."
+                : isPending && configured
+                  ? "Carregando sua lista..."
+                  : "Você ainda não adicionou títulos à sua lista."
+            }
           />
         </section>
       </main>

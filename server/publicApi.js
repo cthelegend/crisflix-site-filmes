@@ -33,7 +33,45 @@ export function upstreamRequest(requestUrl, kind, token) {
   return { url: url.href, headers: { Accept: "application/json", Authorization: `Bearer ${token}` } };
 }
 
-export async function publicApi(req, res, kind, token = process.env.TMDB_READ_ACCESS_TOKEN) {
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 180;
+const RATE_MAX_BUCKETS = 2000;
+const rateBuckets = new Map();
+
+function clientIp(req) {
+  return req?.headers?.["x-vercel-forwarded-for"]?.split(",")[0]?.trim()
+    || req?.socket?.remoteAddress
+    || "unknown";
+}
+
+export function resetPublicRateLimits() {
+  rateBuckets.clear();
+}
+
+function consumePublicRateLimit(req, limit = RATE_MAX_REQUESTS) {
+  if (!limit || limit <= 0) return true;
+  const now = Date.now();
+  if (rateBuckets.size > RATE_MAX_BUCKETS) {
+    for (const [key, entry] of rateBuckets) {
+      if (entry.until <= now) rateBuckets.delete(key);
+    }
+    while (rateBuckets.size >= RATE_MAX_BUCKETS) {
+      const oldest = rateBuckets.keys().next().value;
+      if (oldest === undefined) break;
+      rateBuckets.delete(oldest);
+    }
+  }
+  const key = clientIp(req);
+  const existing = rateBuckets.get(key);
+  if (!existing || existing.until <= now) {
+    rateBuckets.set(key, { count: 1, until: now + RATE_WINDOW_MS });
+    return true;
+  }
+  existing.count += 1;
+  return existing.count <= limit;
+}
+
+export async function publicApi(req, res, kind, token = process.env.TMDB_READ_ACCESS_TOKEN, options = {}) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   const fail = (status, message) => {
@@ -47,6 +85,10 @@ export async function publicApi(req, res, kind, token = process.env.TMDB_READ_AC
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.setHeader("Allow", "GET, HEAD");
     return fail(405, "Método não permitido.");
+  }
+  if (!consumePublicRateLimit(req, options.rateLimit)) {
+    res.setHeader("Retry-After", "60");
+    return fail(429, "Muitas requisições. Aguarde alguns instantes.");
   }
   let upstream;
   try { upstream = upstreamRequest(req.url || "", kind, token); }

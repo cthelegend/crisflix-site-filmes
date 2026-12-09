@@ -2,6 +2,7 @@ import { useSitePreferences } from "@/contexts/SitePreferencesContext";
 import CastSection from "@/components/CastSection";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BookmarkPlus, Calendar, Check, Clock3, ExternalLink, Play, SkipForward } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,8 +10,6 @@ import SiteFooter from "@/components/SiteFooter";
 import { useAuth } from "@/contexts/AuthContext";
 import { buildWatchPath, getContinueWatchingItem } from "@/lib/continueWatching";
 import {
-  MovieDetails,
-  Season,
   formatDisplayedRating,
   getBackdropUrl,
   getIMDbUrl,
@@ -20,6 +19,7 @@ import {
   getTVSeason,
 } from "@/lib/tmdb";
 import { fetchUserMediaState, mapRowToContinueWatching, toggleWatchlist, UserMediaState } from "@/lib/userMedia";
+import { setPageTitle } from "@/lib/pageTitle";
 
 const formatDate = (date?: string) =>
   date
@@ -38,70 +38,68 @@ const formatDuration = (runtime?: number) => {
 const Details = () => {
   useSitePreferences();
   const { type, id } = useParams<{ type: string; id: string }>();
-  const [loadError, setLoadError] = useState(false);
-  const [details, setDetails] = useState<MovieDetails | null>(null);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
-  const [selectedSeason, setSelectedSeason] = useState(1);
-  const [season, setSeason] = useState<Season | null>(null);
-  const [resumeItem, setResumeItem] = useState<ReturnType<typeof getContinueWatchingItem>>(null);
-  const [savedState, setSavedState] = useState<UserMediaState | null>(null);
+  const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
+  const [guestResume, setGuestResume] = useState<ReturnType<typeof getContinueWatchingItem>>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user, activeProfile } = useAuth();
 
   const numId = Number(id);
   const isTV = type === "tv";
+  const validMedia = ["movie", "tv"].includes(type || "") && Number.isSafeInteger(numId) && numId > 0;
+
+  const detailsQuery = useQuery({
+    queryKey: ["tmdb-details", isTV ? "tv" : "movie", numId],
+    queryFn: () => (isTV ? getTVDetails(numId) : getMovieDetails(numId)),
+    enabled: validMedia,
+    staleTime: 5 * 60_000,
+  });
+
+  const details = detailsQuery.data ?? null;
+  const loadError = !validMedia || detailsQuery.isError;
 
   useEffect(() => {
-    let cancelled = false;
-    setDetails(null);
-    setLoadError(false);
     setOverviewExpanded(false);
-    const loadDetails = async () => {
-      try {
-        const data = isTV ? await getTVDetails(numId) : await getMovieDetails(numId);
-        if (cancelled) return;
-        setDetails(data);
-        if (isTV && data.seasons?.length) {
-          setSelectedSeason(data.seasons.find((item) => item.season_number > 0)?.season_number || 1);
-        }
-      } catch { if (!cancelled) setLoadError(true); }
-    };
-    void loadDetails();
-    return () => { cancelled = true; };
+    setSelectedSeason(null);
   }, [isTV, numId]);
 
-  useEffect(() => {
-    if (isTV && details) {
-      getTVSeason(numId, selectedSeason).then(setSeason).catch(() => setSeason(null));
-    }
-  }, [details, isTV, numId, selectedSeason]);
+  const activeSeasonNumber = useMemo(() => {
+    if (selectedSeason !== null) return selectedSeason;
+    return details?.seasons?.find((item) => item.season_number > 0)?.season_number || 1;
+  }, [details?.seasons, selectedSeason]);
+
+  const seasonQuery = useQuery({
+    queryKey: ["tmdb-season", numId, activeSeasonNumber],
+    queryFn: () => getTVSeason(numId, activeSeasonNumber),
+    enabled: validMedia && isTV && Boolean(details),
+    staleTime: 5 * 60_000,
+  });
+  const season = seasonQuery.data ?? null;
 
   useEffect(() => {
-    const syncResume = () => setResumeItem(user ? null : getContinueWatchingItem(isTV ? "tv" : "movie", numId));
+    const syncResume = () => setGuestResume(user ? null : getContinueWatchingItem(isTV ? "tv" : "movie", numId));
     syncResume();
     window.addEventListener("continue-watching-updated", syncResume);
     return () => window.removeEventListener("continue-watching-updated", syncResume);
-  }, [isTV, numId, user?.id, activeProfile?.id]);
+  }, [isTV, numId, user]);
 
-  useEffect(() => {
-    if (!user || !activeProfile || !numId) {
-      setSavedState(null);
-      return;
-    }
+  const userMediaQuery = useQuery({
+    queryKey: ["user-media-state", user?.id, activeProfile?.id, isTV ? "tv" : "movie", numId],
+    queryFn: () => fetchUserMediaState({ userId: user!.id, profileId: activeProfile!.id }, isTV ? "tv" : "movie", numId),
+    enabled: Boolean(user && activeProfile && validMedia),
+    staleTime: 30_000,
+  });
 
-    let cancelled = false;
-    setSavedState(null);
-    fetchUserMediaState({ userId: user.id, profileId: activeProfile.id }, isTV ? "tv" : "movie", numId)
-      .then((state) => {
-        if (cancelled) return;
-        setSavedState(state);
-        setResumeItem(state?.progress_seconds ? mapRowToContinueWatching(state) : null);
-      })
-      .catch(() => { if (!cancelled) { setSavedState(null); setResumeItem(null); } });
-    return () => { cancelled = true; };
-  }, [isTV, numId, user?.id, activeProfile?.id]);
+  const savedState: UserMediaState | null = userMediaQuery.data ?? null;
+  const resumeItem = user
+    ? (savedState?.progress_seconds ? mapRowToContinueWatching(savedState) : null)
+    : guestResume;
 
   const title = details?.title || details?.name || "";
+  useEffect(() => {
+    if (title) setPageTitle(title);
+  }, [title]);
   const year = (details?.release_date || details?.first_air_date || "").slice(0, 4);
   const runtime = details?.runtime || details?.episode_run_time?.[0];
   const imdbUrl = getIMDbUrl(details?.external_ids?.imdb_id || details?.imdb_id);
@@ -200,7 +198,8 @@ const Details = () => {
     try {
       const nextValue = !savedState?.in_watchlist;
       const next = await toggleWatchlist({ userId: user.id, profileId: activeProfile.id }, mediaIdentity, nextValue);
-      setSavedState(next);
+      queryClient.setQueryData(["user-media-state", user.id, activeProfile.id, isTV ? "tv" : "movie", numId], next);
+      void queryClient.invalidateQueries({ queryKey: ["watchlist", user.id, activeProfile.id] });
       toast.success(nextValue ? "Adicionado à sua lista." : "Removido da sua lista.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível atualizar sua lista.");
@@ -267,7 +266,7 @@ const Details = () => {
 
               <div className="details-actions mt-5 grid grid-cols-2 gap-2 md:mt-8 md:flex md:flex-wrap md:gap-3">
                 <Button
-                  onClick={() => handlePlay(isTV ? selectedSeason : undefined, isTV ? 1 : undefined)}
+                  onClick={() => handlePlay(isTV ? activeSeasonNumber : undefined, isTV ? 1 : undefined)}
                   className="h-12 rounded-full border border-white bg-white px-7 text-sm font-semibold text-black transition-colors duration-200 hover:bg-black hover:text-white"
                 >
                   <Play size={18} fill="currentColor" /> Assistir
@@ -386,7 +385,7 @@ const Details = () => {
                       key={item.season_number}
                       onClick={() => setSelectedSeason(item.season_number)}
                       className={`min-h-11 whitespace-nowrap rounded-full px-3 py-2 text-xs md:px-5 md:py-2.5 md:text-sm font-medium transition-all ${
-                        selectedSeason === item.season_number
+                        activeSeasonNumber === item.season_number
                           ? "bg-white text-black shadow-[0_10px_24px_rgba(255,255,255,0.18)]"
                           : "bg-transparent text-white/62 hover:bg-white/8 hover:text-white"
                       }`}
@@ -402,7 +401,7 @@ const Details = () => {
               {season?.episodes?.map((ep) => (
                 <button
                   key={ep.episode_number}
-                  onClick={() => handlePlay(selectedSeason, ep.episode_number)}
+                  onClick={() => handlePlay(activeSeasonNumber, ep.episode_number)}
                   aria-label={`Assistir episódio ${ep.episode_number}: ${ep.name}`}
                   className="episode-card group grid w-full grid-cols-[80px_minmax(0,1fr)_28px] items-center gap-2.5 rounded-2xl md:gap-4 md:rounded-[1.6rem] bg-white/[0.04] p-3 text-left transition-all duration-300 ease-out hover:-translate-y-0.5 hover:bg-white/[0.08] hover:shadow-[0_18px_40px_rgba(0,0,0,0.18)] md:grid-cols-[156px_minmax(0,1fr)_auto] md:items-center"
                 >

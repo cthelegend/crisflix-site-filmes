@@ -24,12 +24,21 @@ import SettingsPage from "./pages/SettingsPage";
 import MyListPage from "./pages/MyListPage";
 import SiteLayout from "./components/SiteLayout";
 import InitialDestination from "./components/InitialDestination";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 import { lazy, Suspense } from "react";
 import { SiteContentProvider } from "@/contexts/SiteContentContext";
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -38,6 +47,7 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
+        <ErrorBoundary>
         <BrowserRouter>
           <InitialDestination>
           <SiteLayout>
@@ -65,6 +75,7 @@ const App = () => (
           </InitialDestination>
           <CookieBanner />
         </BrowserRouter>
+        </ErrorBoundary>
       </TooltipProvider>
     </AuthProvider>
     </SiteContentProvider>

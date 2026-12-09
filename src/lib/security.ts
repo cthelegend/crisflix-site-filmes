@@ -30,6 +30,7 @@ export function safeAvatarUrl(value: unknown, supabaseUrl?: string, userId?: str
 
 export function validateDisplayName(value: string): string {
   const name = value.trim();
+  // eslint-disable-next-line no-control-regex
   if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error("Use um nome entre 1 e 80 caracteres.");
   return name;
 }

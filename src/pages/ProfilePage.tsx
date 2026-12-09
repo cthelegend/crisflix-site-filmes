@@ -67,7 +67,7 @@ export default function ProfilePage() {
     <Dialog open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null); }}>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto rounded-3xl border-white/10 bg-[#171214] p-5 text-white sm:p-7">
         <DialogHeader><DialogTitle>{editor === "new" ? "Criar perfil" : "Editar perfil"}</DialogTitle><DialogDescription className="text-xs leading-6 text-white/50">Uma conta, até três jeitos de assistir.</DialogDescription></DialogHeader>
-        {editor && <ProfileEditor key={editor === "new" ? "new" : editor.id} profile={editor === "new" ? undefined : editor} onSaved={() => setEditor(null)} onCancel={() => setEditor(null)} />}
+        {editor && <ProfileEditor key={editor === "new" ? "new" : editor.id} profile={editor === "new" ? undefined : editor} onSaved={() => setEditor(null)} onDeleted={() => setEditor(null)} onCancel={() => setEditor(null)} />}
       </DialogContent>
     </Dialog>
   </div>;

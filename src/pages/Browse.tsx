@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import MovieCard from "@/components/MovieCard";
 import SiteFooter from "@/components/SiteFooter";
+import { setPageTitle } from "@/lib/pageTitle";
 import {
   MOVIE_GENRES,
   Movie,
@@ -17,8 +19,6 @@ import {
 const Browse = () => {
   const { category } = useParams<{ category: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(false);
 
   const isMovies = category === "movies";
   const genres = isMovies ? MOVIE_GENRES : TV_GENRES;
@@ -33,28 +33,24 @@ const Browse = () => {
     () => genres.find((genre) => String(genre.id) === selectedGenre) || null,
     [genres, selectedGenre],
   );
-
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        if (selectedGenre) {
-          const data = isMovies
-            ? await getMoviesByPrimaryGenre(Number(selectedGenre))
-            : await getTVByPrimaryGenre(Number(selectedGenre));
-          setItems(data.results);
-          return;
-        }
+    setPageTitle(activeGenre ? `${title}: ${activeGenre.name}` : title);
+  }, [activeGenre, title]);
 
-        const data = isMovies ? await getPopularMovies() : await getPopularTV();
-        setItems(data.results);
-      } finally {
-        setLoading(false);
+  const { data: items = [], isPending, isError, refetch } = useQuery({
+    queryKey: ["browse-catalog", isMovies ? "movie" : "tv", selectedGenre || "featured"],
+    queryFn: async () => {
+      if (selectedGenre) {
+        const data = isMovies
+          ? await getMoviesByPrimaryGenre(Number(selectedGenre))
+          : await getTVByPrimaryGenre(Number(selectedGenre));
+        return data.results;
       }
-    };
-
-    load();
-  }, [isMovies, selectedGenre]);
+      const data = isMovies ? await getPopularMovies() : await getPopularTV();
+      return data.results;
+    },
+    staleTime: 5 * 60_000,
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -99,8 +95,19 @@ const Browse = () => {
             </div>
           </div>
 
-          {loading ? (
+          {isPending ? (
             <p className="text-white/54">Carregando catálogo...</p>
+          ) : isError ? (
+            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 text-sm text-white/75">
+              <p>Não foi possível carregar este catálogo agora.</p>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="mt-3 min-h-11 rounded-full border border-white/20 px-4 text-xs font-semibold hover:bg-white/10"
+              >
+                Tentar novamente
+              </button>
+            </div>
           ) : (
             <div className="media-grid animate-fade-in grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-3 md:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {items.map((item) => (
@@ -114,11 +121,13 @@ const Browse = () => {
           <section className="mt-8 grid gap-4 md:mt-14 md:gap-6 lg:grid-cols-2">
             <BrowseSideCollection
               title={isMovies ? "Mais votados" : "Mais maratonadas"}
+              queryKey={`top-rated-${isMovies ? "movie" : "tv"}`}
               fetchFn={isMovies ? getTopRatedMovies : getTopRatedTV}
               type={isMovies ? "movie" : "tv"}
             />
             <BrowseSideCollection
               title={isMovies ? "Populares agora" : "Em alta agora"}
+              queryKey={`popular-side-${isMovies ? "movie" : "tv"}`}
               fetchFn={isMovies ? getPopularMovies : getPopularTV}
               type={isMovies ? "movie" : "tv"}
             />
@@ -132,18 +141,20 @@ const Browse = () => {
 
 const BrowseSideCollection = ({
   title,
+  queryKey,
   fetchFn,
   type,
 }: {
   title: string;
+  queryKey: string;
   fetchFn: () => Promise<{ results: Movie[] }>;
   type: "movie" | "tv";
 }) => {
-  const [items, setItems] = useState<Movie[]>([]);
-
-  useEffect(() => {
-    fetchFn().then((data) => setItems(data.results.slice(0, 6)));
-  }, [fetchFn]);
+  const { data: items = [] } = useQuery({
+    queryKey: ["browse-side", queryKey],
+    queryFn: async () => (await fetchFn()).results.slice(0, 6),
+    staleTime: 5 * 60_000,
+  });
 
   if (!items.length) return null;
 

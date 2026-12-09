@@ -1,6 +1,7 @@
 import { useSitePreferences } from "@/contexts/SitePreferencesContext";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import EditorialRows from "@/components/EditorialRows";
 import { useSiteContent } from "@/contexts/SiteContentContext";
 import ContinueWatchingRow from "@/components/ContinueWatchingRow";
@@ -11,7 +12,7 @@ import SiteFooter from "@/components/SiteFooter";
 import PageLoadingScreen from "@/components/PageLoadingScreen";
 import { useInitialMediaReady } from "@/hooks/use-initial-media-ready";
 import { useAuth } from "@/contexts/AuthContext";
-import { fetchWatchlist, UserMediaState } from "@/lib/userMedia";
+import { fetchWatchlist, mapUserMediaToMovie } from "@/lib/userMedia";
 import {
   Movie,
   hasPrimaryGenre,
@@ -40,24 +41,9 @@ interface HomeRowDefinition {
 }
 
 const ITEMS_PER_ROW = 16;
-const PAGES_PER_SECTION = [1, 2, 3, 4, 5];
+const PAGES_PER_SECTION = [1, 2];
+const INITIAL_ROW_COUNT = 5;
 const SESSION_VARIETY_SEED = Math.floor(Date.now() / 1000 / 60 / 30);
-
-function toMovieItem(item: UserMediaState): Movie {
-  return {
-    id: item.media_id,
-    title: item.media_type === "movie" ? item.title : undefined,
-    name: item.media_type === "tv" ? item.title : undefined,
-    poster_path: item.poster_path,
-    backdrop_path: item.backdrop_path,
-    overview: "",
-    vote_average: item.vote_average,
-    release_date: item.release_date || undefined,
-    first_air_date: item.first_air_date || undefined,
-    genre_ids: [],
-    media_type: item.media_type,
-  };
-}
 
 const homeRowDefinitions: HomeRowDefinition[] = [
   { title: "Melhores Avaliações", fetchPage: getTopRatedMovies, type: "movie" },
@@ -88,15 +74,18 @@ function getVarietyScore(item: Movie, rowTitle: string) {
 
 async function fetchRowPool(definition: HomeRowDefinition, saveData: boolean) {
   const pageResults = await Promise.allSettled((saveData ? [1] : PAGES_PER_SECTION).map((page) => definition.fetchPage(page)));
-
   return pageResults.flatMap((result) => (result.status === "fulfilled" ? result.value.results : []));
 }
 
-async function buildVariedRows(saveData: boolean) {
-  const seen = new Set<string>();
+async function buildVariedRows(
+  definitions: HomeRowDefinition[],
+  saveData: boolean,
+  initialSeen: string[] = [],
+) {
+  const seen = new Set<string>(initialSeen);
   const rows: HomeRow[] = [];
   const pools = await Promise.all(
-    homeRowDefinitions.map(async (definition) => ({
+    definitions.map(async (definition) => ({
       definition,
       pool: await fetchRowPool(definition, saveData),
     })),
@@ -127,51 +116,60 @@ async function buildVariedRows(saveData: boolean) {
     }
   }
 
-  return rows;
+  return { rows, seenKeys: [...seen] };
 }
 
 const Index = () => {
   const { content } = useSiteContent();
   const { preferences } = useSitePreferences();
   const { activeProfile, configured, loading, user } = useAuth();
-  const [watchlist, setWatchlist] = useState<UserMediaState[]>([]);
-  const [homeRows, setHomeRows] = useState<HomeRow[]>([]);
-  const [rowsReady, setRowsReady] = useState(false);
   const [heroReady, setHeroReady] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+
+  const watchlistQuery = useQuery({
+    queryKey: ["watchlist", user?.id, activeProfile?.id],
+    queryFn: () => fetchWatchlist({ userId: user!.id, profileId: activeProfile!.id }),
+    enabled: Boolean(user && activeProfile && configured),
+    staleTime: 60_000,
+  });
+
+  const showDefaultRows = content.appearance.showDefaultRows;
+
+  const primaryRowsQuery = useQuery({
+    queryKey: ["home-rows-primary", preferences.saveData],
+    queryFn: () => buildVariedRows(homeRowDefinitions.slice(0, INITIAL_ROW_COUNT), preferences.saveData),
+    enabled: showDefaultRows,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+  });
+
+  const secondaryRowsQuery = useQuery({
+    queryKey: ["home-rows-secondary", preferences.saveData, primaryRowsQuery.data?.seenKeys],
+    queryFn: () => buildVariedRows(
+      homeRowDefinitions.slice(INITIAL_ROW_COUNT),
+      preferences.saveData,
+      primaryRowsQuery.data?.seenKeys || [],
+    ),
+    enabled: showDefaultRows && primaryRowsQuery.isSuccess,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+  });
+
+  const rowsReady = !showDefaultRows || !primaryRowsQuery.isPending;
   const { preparing, showLoader } = useInitialMediaReady(contentRef, rowsReady && heroReady && !loading);
 
-  useEffect(() => {
-    let cancelled = false;
-    setWatchlist([]);
-    if (user && activeProfile && configured) void fetchWatchlist({ userId: user.id, profileId: activeProfile.id })
-      .then((items) => { if (!cancelled) setWatchlist(items); })
-      .catch(() => { if (!cancelled) setWatchlist([]); });
-    return () => { cancelled = true; };
-  }, [configured, user?.id, activeProfile?.id]);
+  const homeRows = useMemo(() => {
+    if (!showDefaultRows) return [];
+    return [
+      ...(primaryRowsQuery.data?.rows || []),
+      ...(secondaryRowsQuery.data?.rows || []),
+    ];
+  }, [showDefaultRows, primaryRowsQuery.data?.rows, secondaryRowsQuery.data?.rows]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!content.appearance.showDefaultRows) { setHomeRows([]); setRowsReady(true); return; }
-    setRowsReady(false);
-    buildVariedRows(preferences.saveData)
-      .then((rows) => {
-        if (!cancelled) setHomeRows(rows);
-      })
-      .catch((error) => {
-        console.error("Não foi possível montar o catálogo inicial.", error);
-      })
-      .finally(() => {
-        if (!cancelled) setRowsReady(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [preferences.saveData, content.appearance.showDefaultRows]);
-
-  const watchlistItems = useMemo(() => watchlist.map(toMovieItem), [watchlist]);
+  const watchlistItems = useMemo(
+    () => (watchlistQuery.data || []).map(mapUserMediaToMovie),
+    [watchlistQuery.data],
+  );
 
   if (!loading && user && !activeProfile) {
     return <Navigate to="/profile" replace />;

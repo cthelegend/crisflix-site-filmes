@@ -7,6 +7,7 @@ import { getDubbedPlayerSource } from "@/lib/playerProviders";
 import { saveRemoteContinueWatching } from "@/lib/userMedia";
 import { MovieDetails, Season, getMovieDetails, getTVDetails, getTVSeason } from "@/lib/tmdb";
 import PlayerWatermark from "@/components/PlayerWatermark";
+import { setPageTitle } from "@/lib/pageTitle";
 
 const SAVE_INTERVAL_MS = 15000;
 const METADATA_TIMEOUT_MS = 8000;
@@ -86,6 +87,10 @@ const Watch = () => {
   }, [currentSeasonData, details?.seasons, episode, isMovie, season]);
 
   const currentDetails = details?.id === numericId ? details : null;
+  useEffect(() => {
+    const mediaTitle = currentDetails?.title || currentDetails?.name;
+    setPageTitle(mediaTitle ? `Assistir: ${mediaTitle}` : "Assistir");
+  }, [currentDetails?.title, currentDetails?.name]);
 
   const iframeSrc = useMemo(() => {
     if (!numericId || detailsLoading) return "";
@@ -158,6 +163,7 @@ const Watch = () => {
         {iframeSrc ? (
           <>
           <iframe key={`${iframeSrc}:${reloadIndex}`} title="Player dublado" tabIndex={0} src={iframeSrc}
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen
             className="block h-full w-full border-0 bg-black" onLoad={() => setPlayerLoaded(true)} />
           <PlayerWatermark />

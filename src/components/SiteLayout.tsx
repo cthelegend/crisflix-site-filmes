@@ -6,6 +6,7 @@ import BackgroundPattern from "./BackgroundPattern";
 import Navbar from "./Navbar";
 import SiteAnnouncements from "./SiteAnnouncements";
 import { useSitePreferences } from "@/contexts/SitePreferencesContext";
+import { routeDefaultTitle, setPageTitle } from "@/lib/pageTitle";
 
 const NavigationContext = createContext(false);
 export const useHasNavigated = () => useContext(NavigationContext);
@@ -51,6 +52,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
   }, [scopeKey, location.pathname]);
   useEffect(() => {
     if (location.pathname !== initialPath.current) setHasNavigated(true);
+    setPageTitle(routeDefaultTitle(location.pathname));
   }, [location.pathname]);
   const showNavbar = navbarPaths.some((path) => matchPath({ path, end: true }, navigationPath));
   if (!loading && user && !activeProfile && !["/auth", "/profile", "/termos", "/privacidade", "/cris"].includes(location.pathname)) {
