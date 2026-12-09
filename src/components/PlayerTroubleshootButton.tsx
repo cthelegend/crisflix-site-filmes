@@ -49,7 +49,7 @@ export default function PlayerTroubleshootButton({ onReload }: PlayerTroubleshoo
           <DialogTitle className="text-xl font-bold text-white sm:text-2xl">O player não carregou?</DialogTitle>
           <DialogDescription className="text-xs leading-6 text-white/65 sm:text-sm">
             Algumas operadoras bloqueiam o servidor do player pelo DNS padrão. Ativar o{" "}
-            <strong className="text-white">Cloudflare 1.1.1.1 (WARP)</strong> resolve na maioria dos casos em menos de 1 minuto.
+            <strong className="text-white">1.1.1.1 + Warp</strong> (da Cloudflare) resolve na maioria dos casos em menos de 1 minuto.
           </DialogDescription>
         </DialogHeader>
 
@@ -63,7 +63,7 @@ export default function PlayerTroubleshootButton({ onReload }: PlayerTroubleshoo
               tab === "warp" ? "bg-primary text-white" : "text-white/65 hover:text-white"
             }`}
           >
-            App 1.1.1.1 / WARP
+            App 1.1.1.1 + Warp
           </button>
           <button
             type="button"
@@ -85,7 +85,11 @@ export default function PlayerTroubleshootButton({ onReload }: PlayerTroubleshoo
                 <Smartphone size={15} className="text-primary" /> Celular (Android ou iPhone)
               </h3>
               <ol className="mt-2 list-inside list-decimal space-y-1 text-white/70">
-                <li>Instale o app gratuito <strong className="text-white">1.1.1.1: Faster &amp; Safer Internet</strong> na loja do seu celular.</li>
+                <li>Instale o app gratuito <strong className="text-white">1.1.1.1 + Warp</strong> na loja do seu celular ou pelo site{" "}
+                  <a href="https://one.one.one.one/" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline underline-offset-4 hover:text-primary">
+                    one.one.one.one
+                  </a>.
+                </li>
                 <li>Abra o app, aceite os termos iniciais e ative o botão central (<strong className="text-white">Conectado</strong>).</li>
                 <li>Volte para esta página e recarregue o player.</li>
               </ol>
@@ -96,7 +100,11 @@ export default function PlayerTroubleshootButton({ onReload }: PlayerTroubleshoo
                 <Monitor size={15} className="text-primary" /> Computador (Windows ou Mac)
               </h3>
               <ol className="mt-2 list-inside list-decimal space-y-1 text-white/70">
-                <li>Baixe o <strong className="text-white">Cloudflare WARP</strong> no site oficial <strong className="text-white">one.one.one.one</strong>.</li>
+                <li>Baixe o <strong className="text-white">1.1.1.1 + Warp</strong> no site oficial{" "}
+                  <a href="https://one.one.one.one/" target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline underline-offset-4 hover:text-primary">
+                    one.one.one.one
+                  </a>.
+                </li>
                 <li>Instale e clique no ícone da nuvem perto do relógio para ligar a chave.</li>
                 <li>Se continuar bloqueado no modo DNS, troque nas configurações da engrenagem para <strong className="text-white">1.1.1.1 com WARP</strong>.</li>
               </ol>
@@ -157,7 +165,7 @@ export default function PlayerTroubleshootButton({ onReload }: PlayerTroubleshoo
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/10"
           >
-            Site oficial 1.1.1.1 <ExternalLink size={14} />
+            Site oficial 1.1.1.1 + Warp <ExternalLink size={14} />
           </a>
           <div className="flex gap-2">
             {onReload && (
